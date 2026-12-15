@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Douzième — test des données API-Football</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0A0E27;color:#F4F6FF;font:15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:20px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:24px;margin-bottom:4px}
+.sub{color:#9AA3D1;font-size:13px;margin-bottom:18px}
+.box{background:#141A3D;border:1px solid #2A3366;border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:700;font-size:13px;margin-bottom:6px}
+input{width:100%;background:#0A0E27;border:1px solid #2A3366;border-radius:10px;color:#F4F6FF;padding:11px;font:inherit}
+input:focus{outline:2px solid #00E676}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+button{border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:800;cursor:pointer;background:#00E676;color:#0A0E27}
+button.ghost{background:transparent;border:1px solid #2A3366;color:#F4F6FF;font-weight:600}
+button[disabled]{opacity:.5;cursor:wait}
+.small{font-size:12px;color:#9AA3D1}
+.check{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.check:last-child{border:0}
+.ic{font-size:18px;width:24px;text-align:center}
+.check b{display:block}
+.log{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#9AA3D1;white-space:pre-wrap}
+details{margin-top:8px}
+summary{cursor:pointer;color:#9AA3D1;font-size:13px}
+pre{font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#0A0E27;border:1px solid #2A3366;border-radius:8px;padding:10px;overflow:auto;max-height:320px;margin-top:6px;white-space:pre}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+td,th{text-align:left;padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06)}
+th{color:#9AA3D1;font-weight:600}
+textarea{width:100%;min-height:150px;background:#0A0E27;border:1px solid #2A3366;border-radius:10px;color:#F4F6FF;padding:10px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+</style>
+</head>
+<body>
+<main>
+  <h1>🧪 Test des données API-Football</h1>
+  <p class="sub">Étape 1 de Douzième : on vérifie ce que l'API donne vraiment pour la Ligue 1. Le test utilise environ 4 à 6 requêtes sur tes 100 du jour.</p>
+
+  <div class="box">
+    <label for="key">Ta clé API-Football</label>
+    <input id="key" type="password" autocomplete="off" placeholder="Colle ta clé ici">
+    <p class="small" style="margin-top:6px">Elle reste dans ce navigateur uniquement (elle n'est envoyée qu'à API-Football, jamais ailleurs).</p>
+    <div class="row">
+      <button id="run">Lancer le test</button>
+      <button class="ghost" id="forget">Oublier la clé</button>
+    </div>
+  </div>
+
+  <div class="box" id="results" hidden>
+    <h2 style="font-size:18px;margin-bottom:6px">Résultat</h2>
+    <div id="checks"></div>
+  </div>
+
+  <div class="box" id="sample" hidden></div>
+
+  <div class="box" id="summaryBox" hidden>
+    <label>Résumé à m'envoyer (il ne contient pas ta clé)</label>
+    <textarea id="summary" readonly></textarea>
+    <div class="row"><button id="copy">Copier le résumé</button></div>
+  </div>
+
+  <div class="box"><label>Journal</label><div class="log" id="log">En attente…</div></div>
+</main>
+
+<script>
+const BASE='https://v3.football.api-sports.io';
+const LEAGUE=61; // Ligue 1
+const $=id=>document.getElementById(id);
+const KEYSTORE='douzieme_apikey';
+try{ $('key').value=localStorage.getItem(KEYSTORE)||''; }catch(e){}
+
+let calls=0, logLines=[], raw={};
+function log(t){logLines.push(t);$('log').textContent=logLines.join('\n');}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path){
+  calls++;
+  log(`→ ${path}`);
+  const res=await fetch(BASE+path,{headers:{'x-apisports-key':$('key').value.trim()}});
+  const json=await res.json();
+  const errs=json.errors&&(Array.isArray(json.errors)?json.errors:Object.values(json.errors));
+  if(errs&&errs.length){ log(`  ⚠ ${errs.join(' | ')}`); return {json,error:errs.join(' | ')}; }
+  log(`  ✓ ${json.results??0} résultat(s)`);
+  return {json,error:null};
+}
+
+const checks=[];
+function addCheck(ok,title,detail){
+  checks.push({ok,title,detail});
+  $('checks').innerHTML=checks.map(c=>`<div class="check"><span class="ic">${c.ok===true?'✅':c.ok===false?'❌':'⚠️'}</span><div><b>${esc(c.title)}</b><span class="small">${esc(c.detail)}</span></div></div>`).join('');
+  $('results').hidden=false;
+}
+
+function ymd(d){return d.toISOString().slice(0,10);}
+
+async function run(){
+  const key=$('key').value.trim();
+  if(!key){$('key').focus();return;}
+  try{localStorage.setItem(KEYSTORE,key);}catch(e){}
+  $('run').disabled=true; checks.length=0; calls=0; logLines=[]; raw={};
+  $('checks').innerHTML=''; $('sample').hidden=true; $('summaryBox').hidden=true;
+  try{
+    // 1. Compte
+    const st=await api('/status'); raw.status=st.json;
+    if(st.error){ addCheck(false,'Connexion à l\'API',st.error+' — vérifie ta clé.'); return finish(); }
+    const acc=st.json.response||{};
+    addCheck(true,'Connexion à l\'API',` Offre : ${acc.subscription?.plan||'?'} · requêtes utilisées aujourd'hui : ${acc.requests?.current??'?'} / ${acc.requests?.limit_day??'?'}`);
+
+    // 2. Ligue 1 : saisons et couverture
+    const lg=await api(`/leagues?id=${LEAGUE}`); raw.league=lg.json;
+    const seasons=lg.json.response?.[0]?.seasons||[];
+    const cur=seasons.find(s=>s.current)||seasons[seasons.length-1];
+    if(!cur){ addCheck(false,'Ligue 1 trouvée',lg.error||'Aucune saison renvoyée.'); return finish(); }
+    const cov=cur.coverage?.fixtures||{};
+    addCheck(true,'Ligue 1 trouvée',` Saison en cours selon l'API : ${cur.year} (${cur.start} → ${cur.end})`);
+    addCheck(cov.events&&cov.lineups&&cov.statistics_fixtures&&cov.statistics_players?true:'warn',
+      'Couverture annoncée pour cette saison',
+      ` Événements ${cov.events?'oui':'non'} · Compos ${cov.lineups?'oui':'non'} · Stats du match ${cov.statistics_fixtures?'oui':'non'} · Stats joueurs ${cov.statistics_players?'oui':'non'}`);
+
+    // 3. Un match terminé récent de la saison en cours
+    let fx=await api(`/fixtures?league=${LEAGUE}&season=${cur.year}&last=3`); raw.last=fx.json;
+    let list=fx.json.response||[];
+    if(fx.error||!list.length){
+      const to=new Date(), from=new Date(Date.now()-14*864e5);
+      fx=await api(`/fixtures?league=${LEAGUE}&season=${cur.year}&from=${ymd(from)}&to=${ymd(to)}`); raw.range=fx.json;
+      list=(fx.json.response||[]).filter(f=>['FT','AET','PEN'].includes(f.fixture?.status?.short));
+    }
+    if(!list.length){
+      addCheck(false,'Accès à la saison en cours',fx.error||'Aucun match terminé récupéré.');
+      if(fx.error&&/season|plan/i.test(fx.error)) addCheck('warn','Piste','L\'offre gratuite semble limiter les saisons accessibles. On en parle ensemble avant d\'aller plus loin.');
+      return finish();
+    }
+    const pick=list.find(f=>['FT','AET','PEN'].includes(f.fixture?.status?.short))||list[0];
+    addCheck(true,'Accès à la saison en cours',` Match trouvé : ${pick.teams.home.name} ${pick.goals.home}–${pick.goals.away} ${pick.teams.away.name} (${pick.fixture.date.slice(0,10)})`);
+
+    // 4. Détail complet du match en UN appel
+    const det=await api(`/fixtures?id=${pick.fixture.id}`); raw.fixture=det.json;
+    const f=det.json.response?.[0];
+    if(!f){ addCheck(false,'Détail du match',det.error||'Réponse vide.'); return finish(); }
+    const ev=f.events||[], lu=f.lineups||[], stt=f.statistics||[], pl=f.players||[];
+    const rated=pl.flatMap(t=>t.players||[]).filter(p=>p.statistics?.[0]?.games?.rating);
+    const goals=ev.filter(e=>e.type==='Goal'), cards=ev.filter(e=>e.type==='Card'), subs=ev.filter(e=>e.type==='subst');
+    addCheck(ev.length?true:false,'Événements (indispensable pour le quiz)',` ${ev.length} événements : ${goals.length} but(s), ${cards.length} carton(s), ${subs.length} changement(s)`);
+    addCheck(lu.length===2?true:false,'Compositions',` ${lu.map(t=>`${t.team.name} en ${t.formation||'?'} (${(t.startXI||[]).length} titulaires)`).join(' · ')||'aucune'}`);
+    addCheck(stt.length===2?true:false,'Stats du match',` ${stt[0]?.statistics?.length||0} statistiques par équipe`);
+    addCheck(rated.length>0?true:false,'Notes des joueurs (indispensable pour le suivi)',` ${rated.length} joueurs notés`);
+    addCheck(true,'Coût d\'un match complet',' 1 seule requête pour tout le détail du match');
+
+    // Échantillon lisible
+    const best=rated.map(p=>({n:p.player.name,r:+p.statistics[0].games.rating})).sort((a,b)=>b.r-a.r).slice(0,5);
+    $('sample').innerHTML=`<h2 style="font-size:18px">Aperçu : ${esc(f.teams.home.name)} ${f.goals.home}–${f.goals.away} ${esc(f.teams.away.name)}</h2>
+      <p class="small">${esc(f.fixture.venue?.name)} · ${esc(f.fixture.venue?.city)}</p>
+      <table><tr><th>Min.</th><th>Événement</th><th>Joueur</th><th>Équipe</th></tr>
+      ${ev.slice(0,12).map(e=>`<tr><td>${e.time.elapsed}'${e.time.extra?'+'+e.time.extra:''}</td><td>${esc(e.type)} · ${esc(e.detail)}</td><td>${esc(e.player?.name)}${e.assist?.name?` <span class="small">(${esc(e.assist.name)})</span>`:''}</td><td>${esc(e.team?.name)}</td></tr>`).join('')}</table>
+      ${best.length?`<p style="margin-top:12px"><b>Meilleures notes :</b> ${best.map(b=>`${esc(b.n)} ${b.r}`).join(' · ')}</p>`:''}
+      <details><summary>Voir la réponse brute de l'API (pour les curieux)</summary><pre>${esc(JSON.stringify(f,null,2).slice(0,15000))}</pre></details>`;
+    $('sample').hidden=false;
+  }catch(e){
+    addCheck(false,'Erreur technique',e.message+' (connexion internet, bloqueur de pub ou clé invalide ?)');
+  }
+  finish();
+}
+function finish(){
+  $('run').disabled=false;
+  log(`\nTerminé : ${calls} requête(s) utilisée(s).`);
+  $('summary').value=['Douzième — résultat du test API-Football',`Requêtes utilisées par le test : ${calls}`,...checks.map(c=>`${c.ok===true?'OK':c.ok===false?'KO':'??'} — ${c.title} :${c.detail}`)].join('\n');
+  $('summaryBox').hidden=false;
+}
+$('run').onclick=run;
+$('forget').onclick=()=>{try{localStorage.removeItem(KEYSTORE);}catch(e){} $('key').value=''; log('Clé effacée de ce navigateur.');};
+$('copy').onclick=()=>{ $('summary').select(); try{navigator.clipboard.writeText($('summary').value);}catch(e){document.execCommand('copy');} $('copy').textContent='Copié ✓'; };
+</script>
+</body>
+</html>
